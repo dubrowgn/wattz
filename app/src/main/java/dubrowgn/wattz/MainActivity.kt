@@ -10,7 +10,11 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 
 const val namespace = "dubrowgn.wattz"
@@ -22,6 +26,9 @@ const val noteId = 1
 
 class MainActivity : Activity() {
     private val batteryReceiver = BatteryDataReceiver()
+    private lateinit var scaleGestureDetector: ScaleGestureDetector
+    private var textScale = 1f
+    private val baseTextSizes = HashMap<TextView, Float>()
 
     private lateinit var chargeLevel: TextView
     private lateinit var charging: TextView
@@ -99,6 +106,22 @@ class MainActivity : Activity() {
     private fun initUi() {
         setContentView(R.layout.activity_main)
 
+        textScale = getSharedPreferences(settingsName, MODE_PRIVATE)
+            .getFloat("textScale", 1f)
+        scaleGestureDetector = ScaleGestureDetector(this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    textScale = (textScale * detector.scaleFactor).coerceIn(0.75f, 2f)
+                    applyTextScale(findViewById(android.R.id.content))
+                    getSharedPreferences(settingsName, MODE_PRIVATE)
+                        .edit()
+                        .putFloat("textScale", textScale)
+                        .apply()
+                    return true
+                }
+            })
+        applyTextScale(findViewById(android.R.id.content))
+
         chargeLevel = findViewById(R.id.chargeLevel)
         charging = findViewById(R.id.charging)
         chargingSince = findViewById(R.id.chargingSince)
@@ -108,6 +131,21 @@ class MainActivity : Activity() {
         temperature = findViewById(R.id.temperature)
         timeToFullCharge = findViewById(R.id.timeToFullCharge)
         voltage = findViewById(R.id.voltage)
+    }
+
+    private fun applyTextScale(view: View) {
+        if (view is TextView) {
+            val baseSize = baseTextSizes.getOrPut(view) {
+                view.textSize / resources.displayMetrics.scaledDensity
+            }
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSize * textScale)
+        }
+
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                applyTextScale(view.getChildAt(index))
+            }
+        }
     }
 
 
@@ -127,6 +165,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         init()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        scaleGestureDetector.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onDestroy() {
